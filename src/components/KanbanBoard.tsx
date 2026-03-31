@@ -19,7 +19,9 @@ import TaskCard from './TaskCard'
 interface Props {
   tasks: TaskWithRelations[]
   loading: boolean
+  labels: any[]
   filterLabelIds: string[]
+  onFilterLabelChange: (ids: string[]) => void
   searchQuery: string
   onSearchChange: (q: string) => void
   priorityFilter: string
@@ -31,12 +33,15 @@ interface Props {
   onClickTask: (task: TaskWithRelations) => void
   onDeleteTask?: (id: string) => void
   onStatusChange?: (taskId: string, newStatus: string) => void
+  onViewDetails?: (id: string) => void
 }
 
 export default function KanbanBoard({
   tasks,
   loading,
+  labels,
   filterLabelIds,
+  onFilterLabelChange,
   searchQuery,
   onSearchChange,
   priorityFilter,
@@ -48,6 +53,7 @@ export default function KanbanBoard({
   onClickTask,
   onDeleteTask,
   onStatusChange,
+  onViewDetails,
 }: Props) {
   const [activeTask, setActiveTask] = useState<TaskWithRelations | null>(null)
 
@@ -79,12 +85,22 @@ export default function KanbanBoard({
     }
 
     const activeTaskId = active.id as string
-    const overColumnId = over.id as string
+    
+    // Determine the drop target column ID correctly
+    const isOverAColumn = over.data.current?.type === 'Column'
+    const isOverATask = over.data.current?.type === 'Task'
+    
+    let overColumnId = ''
+    if (isOverAColumn) {
+      overColumnId = over.id as string
+    } else if (isOverATask) {
+      overColumnId = over.data.current?.task.status
+    }
     
     // Find the current status of the dragged task
     const task = tasks.find((t) => t.id === activeTaskId)
     
-    if (task && task.status !== overColumnId && onStatusChange) {
+    if (task && overColumnId && task.status !== overColumnId && onStatusChange) {
       onStatusChange(activeTaskId, overColumnId)
     }
 
@@ -124,22 +140,16 @@ export default function KanbanBoard({
     return map
   }, [filteredTasks])
 
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-700 border-t-indigo-500" />
-          <p className="text-sm text-gray-400">Loading board…</p>
-        </div>
-      </div>
-    )
-  }
+  // Removing early skeleton loading block, layout now proceeds cleanly using KanbanColumn skeleton mapping.
 
   return (
     <div className="flex h-full flex-col gap-4">
       <div className="flex items-center gap-3">
         <div className="flex-1">
           <FilterBar
+            labels={labels}
+            filterLabelIds={filterLabelIds}
+            onFilterLabelChange={onFilterLabelChange}
             searchQuery={searchQuery}
             onSearchChange={onSearchChange}
             priorityFilter={priorityFilter}
@@ -166,9 +176,11 @@ export default function KanbanBoard({
               key={col.key}
               column={col}
               tasks={tasksByColumn[col.key] ?? []}
+              loading={loading}
               onAddTask={() => onAddTask(col.key)}
               onTaskClick={onClickTask}
               onDeleteTask={onDeleteTask}
+              onViewDetails={onViewDetails}
             />
           ))}
 

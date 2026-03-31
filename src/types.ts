@@ -27,6 +27,24 @@ export interface TeamMember {
   user_id: string
 }
 
+export interface Comment {
+  id: string
+  task_id: string
+  user_id: string
+  content: string
+  created_at: string
+}
+
+export interface ActivityLog {
+  id: string
+  task_id: string
+  user_id: string
+  action: string
+  old_value: string | null
+  new_value: string | null
+  created_at: string
+}
+
 /** Task with its related labels and assignees resolved */
 export interface TaskWithRelations extends Task {
   labels: Label[]

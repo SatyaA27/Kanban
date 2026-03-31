@@ -1,10 +1,43 @@
 @import "tailwindcss";
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@theme {
+  --color-app: var(--c-app);
+  --color-column: var(--c-column);
+  --color-card: var(--c-card);
+  --color-text-main: var(--c-text-main);
+  --color-text-muted: var(--c-text-muted);
+  --color-border-subtle: var(--c-border-subtle);
+  --color-accent: var(--c-accent);
+}
+
+@layer base {
+  :root {
+    --c-app: #f4f4f8;
+    --c-column: #ffffff;
+    --c-card: #ffffff;
+    --c-text-main: #111118;
+    --c-text-muted: #6b7280;
+    --c-border-subtle: #e5e7eb;
+    --c-accent: #7c3aed;
+  }
+  
+  .dark {
+    --c-app: #0f0f13;
+    --c-column: #1a1a24;
+    --c-card: #22222f;
+    --c-text-main: #f1f1f3;
+    --c-text-muted: #6b7280;
+    --c-border-subtle: #2d2d3d;
+    --c-accent: #7c3aed;
+  }
+
+  body {
+    @apply bg-app text-text-main;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 }
 
 /* Custom Scrollbar */

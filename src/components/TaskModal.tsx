@@ -5,9 +5,10 @@ import type {
   TeamMember,
   Priority,
 } from '../types'
-import { COLUMNS, PRIORITIES, PRIORITY_CONFIG, LABEL_COLORS } from '../types'
+import { PRIORITIES, PRIORITY_CONFIG, LABEL_COLORS } from '../types'
 import MultiSelect from './MultiSelect'
 import PriorityBadge from './PriorityBadge'
+import { Loader2 } from 'lucide-react'
 
 interface Props {
   open: boolean
@@ -218,6 +219,34 @@ export default function TaskModal({
             <label className="block text-xs font-medium text-gray-400 mb-1.5">
               Labels
             </label>
+            {selectedLabels.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-3">
+                {selectedLabels.map((lid) => {
+                  const labelObj = labels.find((l) => l.id === lid)
+                  if (!labelObj) return null
+                  return (
+                    <span
+                      key={lid}
+                      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium"
+                      style={{
+                        backgroundColor: `${labelObj.color ?? '#6366f1'}22`,
+                        color: labelObj.color ?? '#6366f1',
+                      }}
+                    >
+                      {labelObj.name}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLabels((prev) => prev.filter((id) => id !== lid))}
+                        className="opacity-60 hover:opacity-100 transition-opacity"
+                        title="Remove label"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  )
+                })}
+              </div>
+            )}
             <MultiSelect
               options={labels.map((l) => ({
                 id: l.id,
@@ -287,8 +316,9 @@ export default function TaskModal({
             <button
               type="submit"
               disabled={saving || !title.trim()}
-              className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="flex items-center gap-2 rounded-lg bg-accent px-5 py-2 text-sm font-medium text-white hover:bg-accent/80 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Task'}
             </button>
           </div>

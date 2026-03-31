@@ -10,12 +10,13 @@ import KanbanBoard from './components/KanbanBoard'
 import TaskModal from './components/TaskModal'
 import TeamMembersPanel from './components/TeamMembersPanel'
 import LabelManager from './components/LabelManager'
+import TaskDetailPanel from './components/TaskDetailPanel'
+import NetworkStatus from './components/NetworkStatus'
 
 function App() {
   const { isLoading } = useSupabase()
 
-  /* ── Data hooks ──────────────────────────────────────────── */
-  const { tasks, loading: tasksLoading, createTask, updateTask, deleteTask } = useTasks()
+  const { tasks, loading: tasksLoading, createTask, updateTask, updateTaskStatusOptimistically, deleteTask } = useTasks()
   const { members, createMember, deleteMember } = useTeamMembers()
   const { labels, createLabel, updateLabel, deleteLabel } = useLabels()
 
@@ -27,6 +28,10 @@ function App() {
   const [taskModalOpen, setTaskModalOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<TaskWithRelations | null>(null)
   const [defaultStatus, setDefaultStatus] = useState('todo')
+  
+  /* ── Detail Panel state ──────────────────────────────────── */
+  const [detailTaskId, setDetailTaskId] = useState<string | null>(null)
+  const detailTask = tasks.find(t => t.id === detailTaskId) || null
 
   /* ── Filter state ────────────────────────────────────────── */
   const [filterLabelIds, setFilterLabelIds] = useState<string[]>([])
@@ -89,24 +94,25 @@ function App() {
 
   /* ── Main app ───────────────────────────────────────────── */
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col">
+    <div className="min-h-screen bg-app flex flex-col transition-colors duration-200">
+      <NetworkStatus />
       <Toaster position="bottom-right" />
       {/* Header */}
       <BoardHeader
         onNewTask={() => handleAddTask('todo')}
         onManageLabels={() => setLabelsPanelOpen(true)}
         onManageTeam={() => setTeamPanelOpen(true)}
-        labels={labels}
-        filterLabelIds={filterLabelIds}
-        onFilterChange={setFilterLabelIds}
+        tasks={tasks}
       />
 
       {/* Board */}
-      <main className="flex-1 flex flex-col p-6 overflow-hidden">
+      <main className="flex-1 flex flex-col p-6 overflow-hidden bg-app">
         <KanbanBoard
           tasks={tasks}
           loading={tasksLoading}
+          labels={labels}
           filterLabelIds={filterLabelIds}
+          onFilterLabelChange={setFilterLabelIds}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           priorityFilter={priorityFilter}
@@ -117,8 +123,9 @@ function App() {
           onAddTask={handleAddTask}
           onClickTask={handleClickTask}
           onDeleteTask={deleteTask}
+          onViewDetails={setDetailTaskId}
           onStatusChange={async (taskId, newStatus) => {
-            await updateTask(taskId, { status: newStatus })
+            await updateTaskStatusOptimistically(taskId, newStatus)
           }}
         />
       </main>
@@ -138,6 +145,13 @@ function App() {
         onDelete={editingTask ? handleDeleteTask : undefined}
         onCreateLabel={createLabel}
         onCreateMember={createMember}
+      />
+
+      {/* ── Task Detail Slide-over Panel ────────────────────── */}
+      <TaskDetailPanel
+        open={!!detailTaskId}
+        onClose={() => setDetailTaskId(null)}
+        task={detailTask}
       />
 
       {/* ── Team Members panel ──────────────────────────────── */}

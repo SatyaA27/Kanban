@@ -201,6 +201,58 @@ create policy "Users can delete their own task_assignees"
   );
 
 
+-- ────────────────────────────────────────────────────────────
+-- 7. COMMENTS
+-- ────────────────────────────────────────────────────────────
+create table if not exists comments (
+  id         uuid primary key default gen_random_uuid(),
+  task_id    uuid not null references tasks(id) on delete cascade,
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  content    text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table comments enable row level security;
+
+create policy "Users can view comments on tasks they own"
+  on comments for select
+  using (
+    exists (select 1 from tasks where tasks.id = comments.task_id and tasks.user_id = auth.uid())
+  );
+
+create policy "Users can insert comments on tasks they own"
+  on comments for insert
+  with check (
+    exists (select 1 from tasks where tasks.id = comments.task_id and tasks.user_id = auth.uid())
+  );
+
+-- ────────────────────────────────────────────────────────────
+-- 8. ACTIVITY LOG
+-- ────────────────────────────────────────────────────────────
+create table if not exists activity_log (
+  id         uuid primary key default gen_random_uuid(),
+  task_id    uuid not null references tasks(id) on delete cascade,
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  action     text not null, -- e.g., 'status_changed', 'edited', 'label_added'
+  old_value  text,          -- e.g., 'todo'
+  new_value  text,          -- e.g., 'in_progress', 'new title', label name
+  created_at timestamptz not null default now()
+);
+
+alter table activity_log enable row level security;
+
+create policy "Users can view activity on tasks they own"
+  on activity_log for select
+  using (
+    exists (select 1 from tasks where tasks.id = activity_log.task_id and tasks.user_id = auth.uid())
+  );
+
+create policy "Users can insert activity on tasks they own"
+  on activity_log for insert
+  with check (
+    exists (select 1 from tasks where tasks.id = activity_log.task_id and tasks.user_id = auth.uid())
+  );
+
 -- ============================================================
 -- Done! All tables created with Row Level Security enabled.
 -- ============================================================

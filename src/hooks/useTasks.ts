@@ -115,7 +115,7 @@ export function useTasks() {
 
       // Link labels
       if (labelIds.length > 0) {
-        const labelsPayload = labelIds.map((lid) => ({ task_id: taskId, label_id: lid, user_id: session.user.id }))
+        const labelsPayload = labelIds.map((lid) => ({ task_id: taskId, label_id: lid }))
         console.log('Sending payload to Supabase task_labels table:', labelsPayload)
         await supabase
           .from('task_labels')
@@ -124,7 +124,7 @@ export function useTasks() {
 
       // Link assignees
       if (assigneeIds.length > 0) {
-        const assigneesPayload = assigneeIds.map((mid) => ({ task_id: taskId, member_id: mid, user_id: session.user.id }))
+        const assigneesPayload = assigneeIds.map((mid) => ({ task_id: taskId, member_id: mid }))
         console.log('Sending payload to Supabase task_assignees table:', assigneesPayload)
         await supabase
           .from('task_assignees')
@@ -157,6 +157,61 @@ export function useTasks() {
         return
       }
 
+      const oldTask = tasks.find(t => t.id === taskId)
+      const activities: any[] = []
+
+      if (oldTask) {
+        if (fields.status && fields.status !== oldTask.status) {
+          activities.push({ task_id: taskId, user_id: session.user.id, action: 'status_changed', old_value: oldTask.status, new_value: fields.status })
+        }
+        if (fields.title && fields.title !== oldTask.title) {
+          activities.push({ task_id: taskId, user_id: session.user.id, action: 'edited', old_value: oldTask.title, new_value: fields.title })
+        }
+        if (fields.description !== undefined && fields.description !== oldTask.description) {
+          activities.push({ task_id: taskId, user_id: session.user.id, action: 'edited', old_value: 'description', new_value: 'updated description' })
+        }
+        
+        if (labelIds !== undefined) {
+          const oldIds = oldTask.labels.map(l => l.id)
+          const added = labelIds.filter(id => !oldIds.includes(id))
+          const removed = oldIds.filter(id => !labelIds.includes(id))
+          
+          if (added.length > 0) {
+            const { data } = await supabase.from('labels').select('id, name').in('id', added)
+            added.forEach(id => {
+              const name = data?.find(d => d.id === id)?.name || 'Label'
+              activities.push({ task_id: taskId, user_id: session.user.id, action: 'label_added', new_value: name })
+            })
+          }
+          if (removed.length > 0) {
+            removed.forEach(id => {
+              const name = oldTask.labels.find(l => l.id === id)?.name || 'Label'
+              activities.push({ task_id: taskId, user_id: session.user.id, action: 'label_removed', new_value: name })
+            })
+          }
+        }
+
+        if (assigneeIds !== undefined) {
+          const oldIds = oldTask.assignees.map(a => a.id)
+          const added = assigneeIds.filter(id => !oldIds.includes(id))
+          const removed = oldIds.filter(id => !assigneeIds.includes(id))
+          
+          if (added.length > 0) {
+            const { data } = await supabase.from('team_members').select('id, name').in('id', added)
+            added.forEach(id => {
+              const name = data?.find(d => d.id === id)?.name || 'Member'
+              activities.push({ task_id: taskId, user_id: session.user.id, action: 'assignee_added', new_value: name })
+            })
+          }
+          if (removed.length > 0) {
+            removed.forEach(id => {
+              const name = oldTask.assignees.find(a => a.id === id)?.name || 'Member'
+              activities.push({ task_id: taskId, user_id: session.user.id, action: 'assignee_removed', new_value: name })
+            })
+          }
+        }
+      }
+
       const { error } = await supabase
         .from('tasks')
         .update(fields)
@@ -172,7 +227,7 @@ export function useTasks() {
       if (labelIds !== undefined) {
         await supabase.from('task_labels').delete().eq('task_id', taskId)
         if (labelIds.length > 0) {
-          const labelsPayload = labelIds.map((lid) => ({ task_id: taskId, label_id: lid, user_id: session.user.id }))
+          const labelsPayload = labelIds.map((lid) => ({ task_id: taskId, label_id: lid }))
           console.log('Sending payload to Supabase task_labels table:', labelsPayload)
           await supabase
             .from('task_labels')
@@ -184,7 +239,7 @@ export function useTasks() {
       if (assigneeIds !== undefined) {
         await supabase.from('task_assignees').delete().eq('task_id', taskId)
         if (assigneeIds.length > 0) {
-          const assigneesPayload = assigneeIds.map((mid) => ({ task_id: taskId, member_id: mid, user_id: session.user.id }))
+          const assigneesPayload = assigneeIds.map((mid) => ({ task_id: taskId, member_id: mid }))
           console.log('Sending payload to Supabase task_assignees table:', assigneesPayload)
           await supabase
             .from('task_assignees')
@@ -192,10 +247,54 @@ export function useTasks() {
         }
       }
 
+      // Log activities
+      if (activities.length > 0) {
+        await supabase.from('activity_log').insert(activities)
+      }
+
       await fetchTasks()
       toast.success('Task updated')
     },
-    [supabase, fetchTasks]
+    [supabase, fetchTasks, session]
+  )
+
+  /* ── Optimistic Status Update ──────────────────────────────── */
+  const updateTaskStatusOptimistically = useCallback(
+    async (taskId: string, newStatus: string) => {
+      if (!session) return
+
+      // Optimistically update local state
+      let prevTasksSnapshot: TaskWithRelations[] = []
+      setTasks((prev) => {
+        prevTasksSnapshot = [...prev]
+        return prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
+      })
+
+      const oldTask = prevTasksSnapshot.find(t => t.id === taskId)
+
+      // Sync with Supabase (fire and forget, handle errors)
+      const { error } = await supabase
+        .from('tasks')
+        .update({ status: newStatus })
+        .eq('id', taskId)
+
+      if (error) {
+        console.error('Error updating task status:', error.message)
+        toast.error(`Failed to move task: ${error.message}`)
+        
+        // Instant rollback using the local memory snapshot
+        setTasks(prevTasksSnapshot)
+      } else if (oldTask && oldTask.status !== newStatus) {
+        await supabase.from('activity_log').insert({
+          task_id: taskId,
+          user_id: session.user.id,
+          action: 'status_changed',
+          old_value: oldTask.status,
+          new_value: newStatus
+        })
+      }
+    },
+    [supabase, session, fetchTasks]
   )
 
   /* ── Delete ────────────────────────────────────────────────── */
@@ -217,5 +316,5 @@ export function useTasks() {
     [supabase, fetchTasks]
   )
 
-  return { tasks, loading, fetchTasks, createTask, updateTask, deleteTask }
+  return { tasks, loading, fetchTasks, createTask, updateTask, updateTaskStatusOptimistically, deleteTask }
 }
