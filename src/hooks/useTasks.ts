@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useSupabase } from '../context/SupabaseProvider'
-import type { Task, TaskWithRelations, Label, TeamMember } from '../types'
+import type { Task, TaskWithRelations } from '../types'
 
 /* ------------------------------------------------------------------ */
 /*  useTasks — full CRUD with labels & assignees                      */
